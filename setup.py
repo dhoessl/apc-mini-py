@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="akai_pro_py",
-    version="0.3.3-rc1",
+    version="0.3.4",
     description=(
         "A simple library for interfacing with the Akai Professional series "
         "of MIDI controllers"

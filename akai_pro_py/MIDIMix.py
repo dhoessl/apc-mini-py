@@ -1,153 +1,12 @@
 from .base_controller import Controller
-import mido
-import time
-from . import errors
+from .errors import (
+    InvalidKnobError, InvalidRecArmButtonError, InvalidMuteButtonError,
+    InvalidBankButtonError, InvalidButtonColorError, InvalidFaderError,
+    ControllerIdentificationError
+)
 
-
-class InvalidKnob(errors.ControllerError):
-    def __init__(self, *args):
-        if args:
-            self.controller = args[0]
-            self.midi_port = args[1]
-            if isinstance(args[2], tuple):
-                self.x, self.y = args[2]
-                self.button_id = None
-            else:
-                self.x, self.y = (None, None)
-                self.button_id = args[2]
-        else:
-            self.controller = None
-            self.midi_port = None
-            self.x, self.y = (None, None)
-
-    def __str__(self):
-        if self.controller and self.midi_port and self.x and self.y:
-            return f"Knob {self.x},{self.y} does not exist on controller " \
-                    f"{self.controller.name}, MIDI port: {self.midi_port.name}"
-        elif self.controller and self.midi_port and self.button_id:
-            return f"Knob {self.button_id} does not exist on controller " \
-                    f"{self.controller.name}, MIDI port: {self.midi_port.name}"
-        elif not self.controller and not self.midi_port and self.x and self.y:
-            return f"Knob {self.x},{self.y} does not exist on controller"
-        elif not self.controller and not self.midi_port and self.button_id:
-            return f"Knob {self.button_id} does not exist on controller"
-        else:
-            return "Generic invalid knob coordinate error"
-
-
-class InvalidRecArmButton(errors.ControllerError):
-    def __init__(self, *args):
-        if args:
-            self.controller = args[0]
-            self.midi_port = args[1]
-            self.button_id = args[2]
-        else:
-            self.controller = None
-            self.midi_port = None
-            self.button_id = None
-
-    def __str__(self):
-        if self.controller and self.midi_port and self.button_id:
-            return f"Record Arm button {self.button_id} does not exist on " \
-                    f"controller {self.controller.name}, MIDI port: " \
-                    f"{self.midi_port.name}"
-        elif not self.controller and not self.midi_port and self.button_id:
-            return f"Record Arm button {self.button_id} does not exist on " \
-                    "controller"
-        else:
-            return "Generic invalid Record Arm button error"
-
-
-class InvalidMuteButton(errors.ControllerError):
-    def __init__(self, *args):
-        if args:
-            self.controller = args[0]
-            self.midi_port = args[1]
-            self.button_id = args[2]
-        else:
-            self.controller = None
-            self.midi_port = None
-            self.button_id = None
-
-    def __str__(self):
-        if self.controller and self.midi_port and self.button_id:
-            return f"Mute button {self.button_id} does not exist on " \
-                    f"controller {self.controller.name}, MIDI port: " \
-                    f"{self.midi_port.name}"
-        elif not self.controller and not self.midi_port and self.button_id:
-            return f"Mute button {self.button_id} does not exist on controller"
-        else:
-            return "Generic invalid Mute button error"
-
-
-class InvalidBankButton(errors.ControllerError):
-    def __init__(self, *args):
-        if args:
-            self.controller = args[0]
-            self.midi_port = args[1]
-            self.button_id = args[2]
-        else:
-            self.controller = None
-            self.midi_port = None
-            self.button_id = None
-
-    def __str__(self):
-        if self.controller and self.midi_port and self.button_id:
-            return f"Bank button {self.button_id} does not exist on " \
-                    f"controller {self.controller.name}, MIDI port: " \
-                    f"{self.midi_port.name}"
-        elif not self.controller and not self.midi_port and self.button_id:
-            return f"Bank button {self.button_id} does not exist on controller"
-        else:
-            return "Generic invalid Bank button error"
-
-
-class InvalidButtonColour(errors.ControllerError):
-    def __init__(self, *args):
-        if args:
-            self.controller = args[0]
-            self.midi_port = args[1]
-            self.button = args[2]
-        else:
-            self.controller = None
-            self.midi_port = None
-            self.button = None
-
-    def __str__(self):
-        if isinstance(self.button, MIDIMix.MuteButton):
-            return "Invalid button colour for Mute button, valid options " \
-                    "are 0,1,on,off,yellow"
-        elif isinstance(self.button, MIDIMix.RecArmButton):
-            return "Invalid button colour for Record Arm button, valid " \
-                    "options are 0,1,on,off,red"
-        elif isinstance(self.button, MIDIMix.BankButton):
-            return "Invalid button colour for Bank button, valid options " \
-                    "are 0,1,on,off,yellow"
-        else:
-            return "Generic invalid button colour error"
-
-
-class InvalidFader(errors.ControllerError):
-    def __init__(self, *args):
-        if args:
-            self.controller = args[0]
-            self.midi_port = args[1]
-            self.fader_id = args[2]
-        else:
-            self.controller = None
-            self.midi_port = None
-            self.fader_id = None
-
-    def __str__(self):
-        if self.controller and self.midi_port and self.fader_id:
-            return f"Fader {self.fader_id} does not exist on controller " \
-                    f"{self.controller.name}, MIDI port: {self.midi_port.name}"
-
-        elif not self.controller and not self.midi_port and self.button_id:
-            return f"Fader {self.fader_id} does not exist on controller"
-
-        else:
-            return "Generic invalid Fader error"
+from mido import Message
+from time import sleep
 
 
 class MIDIMix(Controller):
@@ -170,21 +29,21 @@ class MIDIMix(Controller):
     FaderMapping = [19, 23, 27, 31, 49, 53, 57, 61, 62]
 
     RecArmMapping = [3, 6, 9, 12, 15, 18, 21, 24]
-    RecArmColours = {
+    RecArmColors = {
         "off": 0,
         "red": 1,
         "on": 1
     }
 
     MuteMapping = [1, 4, 7, 10, 13, 16, 19, 22]
-    MuteColours = {
+    MuteColors = {
         "off": 0,
         "yellow": 1,
         "on": 1
     }
 
     BankMapping = [26, 25]
-    BankColours = {
+    BankColors = {
         "off": 0,
         "yellow": 1,
         "on": 1
@@ -192,41 +51,41 @@ class MIDIMix(Controller):
 
     SoloMapping = [27]
 
-    def __init__(self, midi_in=None, midi_out=None):
+    def __init__(self, midi_in: str = None, midi_out: str = None) -> None:
         super().__init__(midi_in, midi_out)
         self.name = "Akai MIDI Mix"  # Name of the device
         self.mutebuttons = MIDIMix.MuteButtons(self)
         self.recarmbuttons = MIDIMix.RecArmButtons(self)
         self.bankbuttons = MIDIMix.BankButtons(self)
 
-    def product_detect(self, event):
+    def product_detect(self, event) -> bool:
         try:
             if event.data[2] != 6:
-                raise errors.ControllerIdentificationError(
+                raise ControllerIdentificationError(
                     self, self.midi_in,
                     "Controller did not identify!"
                 )
 
             if event.data[4] != 71:
-                raise errors.ControllerIdentificationError(
+                raise ControllerIdentificationError(
                     self, self.midi_in,
                     "MIDI device is not an Akai device!"
                 )
 
             if event.data[5] != 49:
-                raise errors.ControllerIdentificationError(
+                raise ControllerIdentificationError(
                     self, self.midi_in,
                     "MIDI device is not an Akai MIDI Mix"
                 )
         except (AttributeError, KeyError):
-            raise errors.ControllerIdentificationError(
+            raise ControllerIdentificationError(
                 self, self.midi_in,
                 "MIDI device failed to identify"
             )
         self.setup_in_progress = False
         return True
 
-    def pre_event_dispatch(self, event):
+    def pre_event_dispatch(self, event) -> None:
         # Ignore if a dispatch event is not set with the on_event decorator
         if self.event_dispatch is None:
             return
@@ -316,248 +175,215 @@ class MIDIMix(Controller):
                     button = MIDIMix.SoloButton(self, False)
                     self.event_dispatch(button)
 
-    def reset(self):
+    def reset(self) -> None:
         for ButtonGroup in [
                 MIDIMix.MuteMapping, MIDIMix.RecArmMapping, MIDIMix.BankMapping
         ]:
-            for Button in ButtonGroup:
+            for button in ButtonGroup:
                 self.midi_out.send(
-                    mido.Message("note_on", note=Button, velocity=0))
-                time.sleep(0.005)
+                    Message("note_on", note=button, velocity=0))
+                sleep(0.005)
 
     class Fader:
-        def __init__(self, controller, fader_id, value):
+        def __init__(self, controller, fader_id: int, value: int) -> None:
             self.controller = controller
             self.fader_id = fader_id
             self.value = value
 
         @staticmethod
-        def get_fader_id_from_number(fader_num):
+        def get_fader_id_from_number(fader_num: int) -> int:
             try:
                 return MIDIMix.FaderMapping.index(fader_num)
             except IndexError:
-                raise InvalidFader(None, None, fader_num)
+                raise InvalidFaderError(None, None, fader_num)
 
     class Knob:
-        def __init__(self, controller, x, y, value):
+        def __init__(self, controller, x: int, y: int, value: int):
             self.controller = controller
             self.x = x
             self.y = y
             self.value = value
 
         @staticmethod
-        def get_knob_xy_from_number(knob_num):
+        def get_knob_xy_from_number(knob_num: int) -> tuple:
             for column in MIDIMix.KnobGridMapping:
                 x = MIDIMix.KnobGridMapping.index(column)
                 if knob_num in column:
                     return x, MIDIMix.KnobGridMapping[x].index(knob_num)
                 else:
                     continue
-            raise InvalidKnob(None, None, knob_num)
+            raise InvalidKnobError(None, None, knob_num)
 
     class MuteButtons:  # All the lower buttons
         def __init__(self, controller):
             self.controller = controller
 
-        def set_led(self, button_id, colour):
+        def set_led(self, button_id, color):
             """Sets an LED on the lower buttons"""
-            MIDIMix.MuteButton(self.controller, button_id).set_led(colour)
+            MIDIMix.MuteButton(self.controller, button_id).set_led(color)
 
     class MuteButton:  # A specific side button
         def __init__(self, controller, button_id: int, state: bool = False):
+            if button_id not in MIDIMix.MuteMapping:
+                # Instantly raise error if a wrong button is created
+                raise InvalidMuteButtonError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id
+                )
             self.controller = controller
             self.button_id = button_id
             self.state = state
 
         @staticmethod
-        def get_button_id_from_button_num(button_num):
+        def get_button_id_from_button_num(button_num: int) -> int:
             try:
                 return MIDIMix.MuteMapping.index(button_num)
             except IndexError:
-                raise InvalidMuteButton(None, None, button_num)
+                raise InvalidMuteButtonError(None, None, button_num)
 
-        def set_led(self, colour):
-            """Sets this specific button's LED to be the colour given"""
-            if isinstance(colour, int):
-                if 0 <= colour <= 1:
-                    try:
-                        self.controller.midi_out.send(
-                            mido.Message(
-                                "note_on",
-                                note=MIDIMix.MuteMapping[self.button_id],
-                                velocity=colour
-                            )
-                        )
-                    except IndexError:
-                        raise InvalidMuteButton(
-                            self.controller,
-                            self.controller.midi_in,
-                            self.button_id
-                        )
-                else:
-                    raise InvalidButtonColour(
-                        self.controller,
-                        self.controller.midi_in,
-                        self
-                    )
-            else:
-                if colour in MIDIMix.MuteColours:
-                    try:
-                        self.controller.midi_out.send(
-                            mido.Message(
-                                "note_on",
-                                note=MIDIMix.MuteMapping[self.button_id],
-                                velocity=MIDIMix.MuteColours[colour]
-                            )
-                        )
-                    except IndexError:
-                        raise InvalidMuteButton(
-                            self.controller,
-                            self.controller.midi_in,
-                            self.button_id
-                        )
-                else:
-                    raise InvalidButtonColour(
-                        self.controller,
-                        self.controller.midi_in,
-                        self
-                    )
+        def set_led(self, color: int | str) -> None:
+            """Sets this specific button's LED to be the color given"""
+            if (
+                (isinstance(color, int) and color not in [0, 1])
+                or (
+                    not isinstance(color, int)
+                    and color not in MIDIMix.MuteColors
+                )
+            ):
+                raise InvalidButtonColorError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id,
+                    [0, 1] + MIDIMix.MuteColors.keys()
+                )
+            if not isinstance(color, int):
+                color = MIDIMix.MuteColors[color]
+            if self.button_id not in MIDIMix.MuteMapping:
+                raise InvalidMuteButtonError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id
+                )
+            self.controller.midi_out.send(
+                Message(
+                    "note_on",
+                    note=MIDIMix.MuteMapping[self.button_id],
+                    velocity=color
+                )
+            )
 
     class RecArmButtons:  # All the lower buttons
-        def __init__(self, controller):
+        def __init__(self, controller) -> None:
             self.controller = controller
 
-        def set_led(self, button_id, colour):
+        def set_led(self, button_id: int, color: str | int):
             """Sets an LED on the lower buttons"""
-            MIDIMix.RecArmButton(self.controller, button_id).set_led(colour)
+            MIDIMix.RecArmButton(self.controller, button_id).set_led(color)
 
     class RecArmButton:  # A specific side button
-        def __init__(self, controller, button_id: int, state: bool = False):
+        def __init__(
+            self, controller, button_id: int, state: bool = False
+        ) -> None:
             self.controller = controller
             self.button_id = button_id
             self.state = state
 
         @staticmethod
-        def get_button_id_from_button_num(button_num):
+        def get_button_id_from_button_num(button_num: int) -> int:
             try:
                 return MIDIMix.RecArmMapping.index(button_num)
             except:  # noqa: E722
-                raise InvalidRecArmButton(None, None, button_num)
+                raise InvalidRecArmButtonError(None, None, button_num)
 
-        def set_led(self, colour):
-            """Sets this specific button's LED to be the colour given"""
-            if isinstance(colour, int):
-                if 0 <= colour <= 1:
-                    try:
-                        self.controller.midi_out.send(
-                            mido.Message(
-                                "note_on",
-                                note=MIDIMix.RecArmMapping[self.button_id],
-                                velocity=colour
-                            )
-                        )
-                    except IndexError:
-                        raise InvalidRecArmButton(
-                            self.controller,
-                            self.controller.midi_in,
-                            self.button_id
-                        )
-                else:
-                    raise InvalidButtonColour(
-                        self.controller,
-                        self.controller.midi_in,
-                        self
-                    )
-            else:
-                if colour in MIDIMix.RecArmColours:
-                    try:
-                        self.controller.midi_out.send(
-                            mido.Message(
-                                "note_on",
-                                note=MIDIMix.RecArmMapping[self.button_id],
-                                velocity=MIDIMix.RecArmColours[colour]
-                            )
-                        )
-                    except IndexError:
-                        raise InvalidRecArmButton(
-                            self.controller,
-                            self.controller.midi_in,
-                            self.button_id
-                        )
-                else:
-                    raise InvalidButtonColour(
-                        self.controller,
-                        self.controller.midi_in,
-                        self
-                    )
+        def set_led(self, color: int | str) -> None:
+            """Sets this specific button's LED to be the color given"""
+            if (
+                (
+                    isinstance(color, int)
+                    and color not in [0, 1]
+                ) or (
+                    not isinstance(color, int)
+                    and color not in MIDIMix.RecArmColors
+                )
+            ):
+                raise InvalidButtonColorError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id,
+                    [0, 1] + MIDIMix.RecArmColors.keys()
+                )
+            if self.button_id not in MIDIMix.RecArmMapping:
+                raise InvalidRecArmButtonError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id
+                )
+            if not isinstance(color, int):
+                color = MIDIMix.RecArmColors[color]
+            self.controller.midi_out.send(
+                Message(
+                    "note_on",
+                    note=MIDIMix.RecArmMapping[self.button_id],
+                    velocity=color
+                )
+            )
 
     class BankButtons:  # All the lower buttons
-        def __init__(self, controller):
+        def __init__(self, controller) -> None:
             self.controller = controller
 
-        def set_led(self, button_id, colour):
+        def set_led(self, button_id: int, color: int | str) -> None:
             """Sets an LED on the lower buttons"""
-            MIDIMix.BankButton(self.controller, button_id).set_led(colour)
+            MIDIMix.BankButton(self.controller, button_id).set_led(color)
 
     class BankButton:  # A specific side button
-        def __init__(self, controller, button_id: int, state: bool = False):
+        def __init__(
+            self, controller, button_id: int, state: bool = False
+        ) -> None:
             self.controller = controller
             self.button_id = button_id
             self.state = state
 
         @staticmethod
-        def get_button_id_from_button_num(button_num):
+        def get_button_id_from_button_num(button_num: int) -> int:
             try:
                 return MIDIMix.BankMapping.index(button_num)
             except IndexError:
-                raise InvalidBankButton(None, None, button_num)
+                raise InvalidBankButtonError(None, None, button_num)
 
-        def set_led(self, colour):
-            """Sets this specific button's LED to be the colour given"""
-            if isinstance(colour, int):
-                if 0 <= colour <= 1:
-                    try:
-                        self.controller.midi_out.send(
-                            mido.Message(
-                                "note_on",
-                                note=MIDIMix.BankMapping[self.button_id],
-                                velocity=colour
-                            )
-                        )
-                    except IndexError:
-                        raise InvalidBankButton(
-                            self.controller,
-                            self.controller.midi_in,
-                            self.button_id
-                        )
-                else:
-                    raise InvalidButtonColour(
-                        self.controller,
-                        self.controller.midi_in,
-                        self
-                    )
-            else:
-                if colour in MIDIMix.RecArmColours:
-                    try:
-                        self.controller.midi_out.send(
-                            mido.Message(
-                                "note_on",
-                                note=MIDIMix.BankMapping[self.button_id],
-                                velocity=MIDIMix.BankColours[colour]
-                            )
-                        )
-                    except IndexError:
-                        raise InvalidBankButton(
-                            self.controller,
-                            self.controller.midi_in,
-                            self.button_id
-                        )
-                else:
-                    raise InvalidButtonColour(
-                        self.controller,
-                        self.controller.midi_in,
-                        self
-                    )
+        def set_led(self, color: int | str) -> None:
+            """Sets this specific button's LED to be the color given"""
+            if (
+                (
+                    isinstance(color, int)
+                    and color not in [0, 1]
+                ) or (
+                    not isinstance(color, int)
+                    and color not in MIDIMix.BankColors
+                )
+            ):
+                raise InvalidButtonColorError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id,
+                    [0, 1] + MIDIMix.BankColors.keys()
+                )
+            if not isinstance(color, int):
+                color = MIDIMix.BankColors[color]
+            if self.button_id not in MIDIMix.BankMapping:
+                raise InvalidBankButtonError(
+                    self.controller,
+                    self.controller.midi_in,
+                    self.button_id
+                )
+            self.controller.midi_out.send(
+                Message(
+                    "note_on",
+                    note=MIDIMix.BankMapping[self.button_id],
+                    velocity=color
+                )
+            )
 
     class SoloButton:  # The shift button
         def __init__(self, controller, state: bool = False):
